@@ -2326,10 +2326,97 @@ end
 
 DragSystem.enable(root)
 DragSystem.enable(mini)
+-- ============================================================
+-- LV 内核风格 · 陀螺仪/视差跟随系统
+-- 插入位置：DragSystem.enable(mini) 之后
+-- 仅修改 root.Rotation / mini.Rotation，不修改 Position
+-- ============================================================
+local GyroSystem = {
+    Enabled = true,
+    MaxRotation = 8,        -- 最大旋转角度（度），可调
+    Smoothness = 0.12,      -- 平滑插值系数，可调
+    TargetRot = 0,          -- 目标旋转角度（度）
+    CurrentRot = 0,         -- 当前旋转角度（度）
+    GyroAvailable = false,  -- 设备是否支持陀螺仪
+}
+
+pcall(function()
+    GyroSystem.GyroAvailable = UserInputService:IsGyroscopeEnabled()
+end)
+
+-- 移动端：DeviceRotationChanged，用 rotCFrame.RightVector.Y 映射左右倾斜
+pcall(function()
+    UserInputService.DeviceRotationChanged:Connect(function(rotCFrame, _rotVec)
+        if not GyroSystem.Enabled then return end
+        if not rotCFrame then return end
+        pcall(function()
+            local tilt = math.clamp(rotCFrame.RightVector.Y, -1, 1)
+            GyroSystem.TargetRot = tilt * GyroSystem.MaxRotation
+        end)
+    end)
+end)
+
+-- PC 端：陀螺仪不可用时，用鼠标 X 相对屏幕中心模拟左右倾斜（视差）
+pcall(function()
+    if not GyroSystem.GyroAvailable then
+        UserInputService.InputChanged:Connect(function(input)
+            if not GyroSystem.Enabled then return end
+            if input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+            pcall(function()
+                local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
+                if not viewport or viewport.X <= 0 then return end
+                local mouse = UserInputService:GetMouseLocation()
+                local centerX = viewport.X * 0.5
+                local ratio = math.clamp((mouse.X - centerX) / centerX, -1, 1)
+                GyroSystem.TargetRot = ratio * GyroSystem.MaxRotation
+            end)
+        end)
+    end
+end)
+
+-- 每帧平滑插值并应用到 root / mini 的 Rotation（仅 Visible == true 时）
+pcall(function()
+    RunService.RenderStepped:Connect(function()
+        if not GyroSystem.Enabled then return end
+        pcall(function()
+            GyroSystem.CurrentRot = GyroSystem.CurrentRot
+                + (GyroSystem.TargetRot - GyroSystem.CurrentRot) * GyroSystem.Smoothness
+
+            local rot = GyroSystem.CurrentRot
+
+            if root and root.Visible then
+                root.Rotation = rot
+            end
+
+            if mini and mini.Visible then
+                mini.Rotation = rot
+            end
+        end)
+    end)
+end)
+
+-- 关闭/复位入口（供 cleanupAll 调用）
+GyroSystem.Disable = function()
+    pcall(function()
+        GyroSystem.Enabled = false
+        GyroSystem.TargetRot = 0
+        GyroSystem.CurrentRot = 0
+        if root then root.Rotation = 0 end
+        if mini then mini.Rotation = 0 end
+    end)
+end
+
+pcall(function()
+    _G._shible_GyroSystem = GyroSystem
+end)
 
 local function cleanupAll()
     pcall(function()
         stopAntiDetect()
+        -- 关闭陀螺仪系统并复位 Rotation
+if GyroSystem and GyroSystem.Disable then
+    pcall(GyroSystem.Disable)
+end
         if pgFun._antiFallConn then
             for _, conn in pairs(pgFun._antiFallConn) do
                 if conn then conn:Disconnect() end
