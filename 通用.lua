@@ -803,11 +803,11 @@ do
     end)
 
     y = y + 48
-    createToggle(p, y, "人物方框", function()
-        return FuncState.BoxEnabled
-    end, function(v)
-        FuncState.BoxEnabled = v
-    end)
+createToggle(p, y, "人物方框", function()
+    return FuncState.BoxEnabled
+end, function(v)
+    FuncState.BoxEnabled = v
+end)
 
     y = y + 48
     createToggle(p, y, "人物天线", function()
@@ -815,66 +815,6 @@ do
     end, function(v)
         FuncState.AntennaEnabled = v
     end)
-
-    local function getModelRoot(model)
-        if not model then return nil end
-        return model:FindFirstChild("HumanoidRootPart")
-            or model:FindFirstChild("UpperTorso")
-            or model:FindFirstChild("LowerTorso")
-            or model:FindFirstChild("Torso")
-            or model:FindFirstChild("Head")
-            or model.PrimaryPart
-    end
-
-    local function getModelCenter(model)
-        if not model then return nil end
-        local root = getModelRoot(model)
-        if root then return root.Position end
-        local sum, count = Vector3.zero, 0
-        for _, part in ipairs(model:GetDescendants()) do
-            if part:IsA("BasePart") then
-                sum = sum + part.Position
-                count = count + 1
-            end
-        end
-        if count > 0 then return sum / count end
-        return nil
-    end
-
-    local function getScreenBounds(model, camera)
-        if not model or not camera then return nil end
-        local minX, minY = math.huge, math.huge
-        local maxX, maxY = -math.huge, -math.huge
-        local hasFront = false
-        local anyOn = false
-
-        for _, part in ipairs(model:GetDescendants()) do
-            if part:IsA("BasePart") and part.Transparency < 0.99 then
-                local cf = part.CFrame
-                local hs = part.Size * 0.5
-                for _, sx in ipairs({-1, 1}) do
-                    for _, sy in ipairs({-1, 1}) do
-                        for _, sz in ipairs({-1, 1}) do
-                            local world = cf * Vector3.new(sx * hs.X, sy * hs.Y, sz * hs.Z)
-                            local sp, on = camera:WorldToViewportPoint(world)
-                            if sp.Z > 0 then
-                                hasFront = true
-                                if sp.X < minX then minX = sp.X end
-                                if sp.Y < minY then minY = sp.Y end
-                                if sp.X > maxX then maxX = sp.X end
-                                if sp.Y > maxY then maxY = sp.Y end
-                                if on then anyOn = true end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-
-        if not hasFront then return nil end
-        if minX == math.huge then return nil end
-        return minX, minY, maxX, maxY, anyOn
-    end
 
     local radarFrame = nil
     local radarRadiusPixels = 85
@@ -913,6 +853,7 @@ do
 
         for _, dist in ipairs({150, 300}) do
             local ratio = dist / radarWorldRange
+
             local ring = Instance.new("Frame", radarFrame)
             ring.AnchorPoint = Vector2.new(0.5, 0.5)
             ring.Position = UDim2.fromScale(0.5, 0.5)
@@ -993,12 +934,10 @@ do
             if not char then continue end
 
             local hum = char:FindFirstChildOfClass("Humanoid")
-            if not hum or hum.Health <= 0 then continue end
+            local hrp = char:FindFirstChild("HumanoidRootPart")
+            if not hum or hum.Health <= 0 or not hrp then continue end
 
-            local center = getModelCenter(char)
-            if not center then continue end
-
-            local diff = center - myPos
+            local diff = hrp.Position - myPos
             local horizontalDist = math.sqrt(diff.X ^ 2 + diff.Z ^ 2)
             if horizontalDist > maxDist then continue end
 
@@ -1033,157 +972,220 @@ do
         end
     end
 
-    local boxGui = Instance.new("ScreenGui")
-    boxGui.Name = "shible_BoxESP"
-    boxGui.ResetOnSpawn = false
-    boxGui.IgnoreGuiInset = true
-    boxGui.DisplayOrder = 999998
-    boxGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    boxGui.Parent = PlayerGui
 
-    local boxCache = {}
+local boxGui = Instance.new("ScreenGui")
+boxGui.Name = "shible_BoxESP"
+boxGui.ResetOnSpawn = false
+boxGui.IgnoreGuiInset = true
+boxGui.DisplayOrder = 999998
+boxGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+boxGui.Parent = PlayerGui
 
-    local function getOrCreateBox(plr)
-        local entry = boxCache[plr]
+local boxCache = {}
 
-        if entry and entry.box and entry.box.Parent then
-            return entry.box, entry.hpBar, entry.antenna
-        end
+local function getOrCreateBox(plr)
+    local entry = boxCache[plr]
 
-        local box = Instance.new("Frame")
-        box.Name = plr.Name
-        box.BackgroundTransparency = 1
-        box.BorderSizePixel = 0
-        box.Visible = false
-        box.ZIndex = 2
-        box.Parent = boxGui
-
-        local stroke = Instance.new("UIStroke")
-        stroke.Color = Color3.fromRGB(255, 255, 255)
-        stroke.Thickness = 0.5
-        stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-        stroke.Parent = box
-
-        local hpBar = Instance.new("Frame")
-        hpBar.Name = plr.Name .. "_HP"
-        hpBar.BackgroundColor3 = Color3.fromRGB(50, 215, 75)
-        hpBar.BorderSizePixel = 0
-        hpBar.Visible = false
-        hpBar.ZIndex = 3
-        hpBar.Parent = boxGui
-
-        local antenna = Instance.new("Frame")
-        antenna.Name = plr.Name .. "_Antenna"
-        antenna.AnchorPoint = Vector2.new(0.5, 0.5)
-        antenna.BackgroundColor3 = stroke.Color
-        antenna.BackgroundTransparency = 0
-        antenna.BorderSizePixel = 0
-        antenna.Size = UDim2.fromOffset(1, 1)
-        antenna.Position = UDim2.fromOffset(0, 0)
-        antenna.Rotation = 0
-        antenna.Visible = false
-        antenna.ZIndex = 1
-        antenna.Parent = boxGui
-
-        boxCache[plr] = {
-            box = box,
-            hpBar = hpBar,
-            antenna = antenna,
-        }
-
-        return box, hpBar, antenna
+    if entry and entry.box and entry.box.Parent then
+        return entry.box, entry.hpBar, entry.antenna
     end
 
-    local function updateBoxESP()
-        for _, entry in pairs(boxCache) do
-            if entry.box then entry.box.Visible = false end
-            if entry.hpBar then entry.hpBar.Visible = false end
-            if entry.antenna then entry.antenna.Visible = false end
+    local box = Instance.new("Frame")
+    box.Name = plr.Name
+    box.BackgroundTransparency = 1
+    box.BorderSizePixel = 0
+    box.Visible = false
+    box.ZIndex = 2
+    box.Parent = boxGui
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(255, 255, 255)
+    stroke.Thickness = 0.5
+    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    stroke.Parent = box
+
+    local hpBar = Instance.new("Frame")
+    hpBar.Name = plr.Name .. "_HP"
+    hpBar.BackgroundColor3 = Color3.fromRGB(50, 215, 75)
+    hpBar.BorderSizePixel = 0
+    hpBar.Visible = false
+    hpBar.ZIndex = 3
+    hpBar.Parent = boxGui
+
+    -- 人物天线：线宽与人物方框边框保持一致（0.5）
+    local antenna = Instance.new("Frame")
+    antenna.Name = plr.Name .. "_Antenna"
+    antenna.AnchorPoint = Vector2.new(0.5, 0.5)
+    antenna.BackgroundColor3 = stroke.Color
+    antenna.BackgroundTransparency = 0
+    antenna.BorderSizePixel = 0
+    antenna.Size = UDim2.fromOffset(1, 1)
+    antenna.Position = UDim2.fromOffset(0, 0)
+    antenna.Rotation = 0
+    antenna.Visible = false
+    antenna.ZIndex = 1
+    antenna.Parent = boxGui
+
+    boxCache[plr] = {
+        box = box,
+        hpBar = hpBar,
+        antenna = antenna,
+    }
+
+    return box, hpBar, antenna
+end
+
+local function updateBoxESP()
+    for _, entry in pairs(boxCache) do
+        if entry.box then
+            entry.box.Visible = false
         end
 
-        if not FuncState.BoxEnabled
-            and not FuncState.HealthBarEnabled
-            and not FuncState.AntennaEnabled then
-            return
+        if entry.hpBar then
+            entry.hpBar.Visible = false
         end
 
-        local camera = workspace.CurrentCamera
-        if not camera then return end
-        local viewport = camera.ViewportSize
-
-        for _, plr in ipairs(Players:GetPlayers()) do
-            if plr == LocalPlayer then continue end
-            if LocalPlayer.Team and plr.Team and plr.Team == LocalPlayer.Team then
-                continue
-            end
-
-            local char = plr.Character
-            if not char then continue end
-
-            local hum = char:FindFirstChildOfClass("Humanoid")
-            if not hum or hum.Health <= 0 then continue end
-
-            local bounds = getScreenBounds(char, camera)
-            if not bounds then continue end
-
-            local minX, minY, maxX, maxY, anyOn = bounds
-            if not anyOn then continue end
-
-            local width  = math.max(1, maxX - minX)
-            local height = math.max(1, maxY - minY)
-            local leftX  = minX
-            local topY   = minY
-
-            local box, hpBar, antenna = getOrCreateBox(plr)
-
-            if FuncState.BoxEnabled then
-                box.Size = UDim2.fromOffset(width, height)
-                box.Position = UDim2.fromOffset(leftX, topY)
-                box.Visible = true
-            end
-
-            if FuncState.AntennaEnabled and antenna then
-                local startX = leftX + width * 0.5
-                local startY = topY
-                local endX = viewport.X * 0.5
-                local endY = 0
-                local dx = endX - startX
-                local dy = endY - startY
-                local lineLength = math.sqrt(dx * dx + dy * dy)
-                if lineLength > 0 then
-                    antenna.Size = UDim2.fromOffset(math.max(1, lineLength), 1)
-                    antenna.Position = UDim2.fromOffset(
-                        (startX + endX) * 0.5,
-                        (startY + endY) * 0.5
-                    )
-                    antenna.Rotation = math.deg(math.atan2(dy, dx))
-                    antenna.Visible = true
-                end
-            end
-
-            if FuncState.HealthBarEnabled and hpBar then
-                local ratio = math.clamp(
-                    hum.Health / math.max(hum.MaxHealth, 1), 0, 1
-                )
-                local barWidth = 2
-                local gap = 2
-                local barHeight = height * ratio
-                hpBar.Size = UDim2.fromOffset(barWidth, barHeight)
-                hpBar.Position = UDim2.fromOffset(
-                    leftX - gap - barWidth,
-                    topY + height - barHeight
-                )
-                if ratio > 0.5 then
-                    hpBar.BackgroundColor3 = Color3.fromRGB(50, 215, 75)
-                elseif ratio > 0.25 then
-                    hpBar.BackgroundColor3 = Color3.fromRGB(255, 200, 0)
-                else
-                    hpBar.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
-                end
-                hpBar.Visible = true
-            end
+        if entry.antenna then
+            entry.antenna.Visible = false
         end
     end
+
+    if not FuncState.BoxEnabled
+        and not FuncState.HealthBarEnabled
+        and not FuncState.AntennaEnabled
+        then
+        return
+    end
+
+    local camera = workspace.CurrentCamera
+    if not camera then
+        return
+    end
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr == LocalPlayer then
+            continue
+        end
+
+        if LocalPlayer.Team
+            and plr.Team
+            and plr.Team == LocalPlayer.Team then
+            continue
+        end
+
+        local char = plr.Character
+        if not char then
+            continue
+        end
+
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        local head = char:FindFirstChild("Head")
+
+        if not hum or hum.Health <= 0 or not hrp or not head then
+            continue
+        end
+
+        local topPos = head.Position + Vector3.new(0, 0.7, 0)
+        local bottomPos = hrp.Position - Vector3.new(0, 2.6, 0)
+
+        local topScreen, topOn =
+            camera:WorldToViewportPoint(topPos)
+
+        local bottomScreen, bottomOn =
+            camera:WorldToViewportPoint(bottomPos)
+
+        if not topOn or not bottomOn
+            or topScreen.Z <= 0
+            or bottomScreen.Z <= 0 then
+            continue
+        end
+
+        local baseHeight =
+            math.abs(bottomScreen.Y - topScreen.Y)
+
+        local height = baseHeight * 1.15
+        local width = height * 0.6
+
+        local centerX =
+            (topScreen.X + bottomScreen.X) * 0.5
+
+        local centerY =
+            (topScreen.Y + bottomScreen.Y) * 0.5
+
+        local leftX = centerX - width * 0.5
+        local topY = centerY - height * 0.5
+
+        local box, hpBar, antenna = getOrCreateBox(plr)
+
+        if FuncState.BoxEnabled then
+            box.Size = UDim2.fromOffset(width, height)
+            box.Position = UDim2.fromOffset(leftX, topY)
+            box.Visible = true
+        end
+
+        if FuncState.AntennaEnabled and antenna then
+            -- 从人物方框顶部的水平中点，连接到屏幕顶部中央。
+            local startX = leftX + width * 0.5
+            local startY = topY
+            local viewport = camera.ViewportSize
+            local endX = viewport.X * 0.5
+            local endY = 0
+            local dx = endX - startX
+            local dy = endY - startY
+            local lineLength = math.sqrt(dx * dx + dy * dy)
+
+            if lineLength > 0 then
+                antenna.Size = UDim2.fromOffset(math.max(1, lineLength), 1)
+                antenna.Position = UDim2.fromOffset(
+                    (startX + endX) * 0.5,
+                    (startY + endY) * 0.5
+                )
+                antenna.Rotation = math.deg(math.atan2(dy, dx))
+                antenna.Visible = true
+            else
+                antenna.Visible = false
+            end
+        end
+
+
+        if FuncState.HealthBarEnabled then
+            local ratio = math.clamp(
+                hum.Health / math.max(hum.MaxHealth, 1),
+                0,
+                1
+            )
+
+            local barWidth = 1
+            local gap = 2
+            local barHeight = height * ratio
+
+            hpBar.Size = UDim2.fromOffset(
+                barWidth,
+                barHeight
+            )
+
+            hpBar.Position = UDim2.fromOffset(
+                leftX - gap - barWidth,
+                topY + height - barHeight
+            )
+
+            if ratio > 0.5 then
+                hpBar.BackgroundColor3 =
+                    Color3.fromRGB(50, 215, 75)
+            elseif ratio > 0.25 then
+                hpBar.BackgroundColor3 =
+                    Color3.fromRGB(255, 200, 0)
+            else
+                hpBar.BackgroundColor3 =
+                    Color3.fromRGB(255, 50, 50)
+            end
+
+            hpBar.Visible = true
+        end
+    end
+end
+
 
     local function getOrCreateESP(char)
         if (cache[char] and cache[char].hl and (cache[char].hl.Parent == char)) then
@@ -1214,10 +1216,10 @@ do
                 if entry.hb then entry.hb:Destroy() end
             end)
         end
-        for _, d in ipairs(char:GetDescendants()) do
-            if d:IsA("BillboardGui") and d.Name == "ESP_Distance" then
-                d:Destroy()
-            end
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            local d = hrp:FindFirstChild("ESP_Distance")
+            if d then d:Destroy() end
         end
         cache[char] = nil
     end
@@ -1232,8 +1234,8 @@ do
                 if model:IsA("Model") and model:FindFirstChildOfClass("Humanoid") then
                     local char = model
                     local hum = char:FindFirstChildOfClass("Humanoid")
-                    local center = getModelCenter(char)
-                    if not hum or hum.Health <= 0 or not center then
+                    local head = char:FindFirstChild("Head")
+                    if not hum or hum.Health <= 0 or not head then
                         removeESP(char)
                     else
                         if char == LocalPlayer.Character then
@@ -1241,22 +1243,21 @@ do
                         end
                         local hl, hb = getOrCreateESP(char)
                         if hl then hl.Enabled = FuncState.ESPEnabled end
-
-                        local adornee = char:FindFirstChild("Head") or getModelRoot(char)
-                        if FuncState.DistanceEnabled and myRoot and adornee then
-                            local distStuds = (myRoot.Position - center).Magnitude
+                        local hrp = char:FindFirstChild("HumanoidRootPart")
+                        if (FuncState.DistanceEnabled and hrp and myRoot) then
+                            local distStuds = (myRoot.Position - hrp.Position).Magnitude
                             local distMeters = distStuds * 0.28
-                            local distGui = adornee:FindFirstChild("ESP_Distance")
+                            local distGui = hrp:FindFirstChild("ESP_Distance")
                             if not distGui then
                                 distGui = Instance.new("BillboardGui")
                                 distGui.Name = "ESP_Distance"
                                 distGui.Size = UDim2.new(0, 100, 0, 20)
                                 distGui.StudsOffset = Vector3.new(0, -3, 0)
-                                distGui.Adornee = adornee
+                                distGui.Adornee = hrp
                                 distGui.AlwaysOnTop = true
                                 distGui.MaxDistance = 0
                                 distGui.Enabled = true
-                                distGui.Parent = adornee
+                                distGui.Parent = hrp
                                 local textLabel = Instance.new("TextLabel", distGui)
                                 textLabel.Size = UDim2.new(1, 0, 1, 0)
                                 textLabel.BackgroundTransparency = 1
@@ -1271,34 +1272,31 @@ do
                             if textLabel then
                                 textLabel.Text = string.format("%.1f m", distMeters)
                             end
-                        else
-                            for _, d in ipairs(char:GetDescendants()) do
-                                if d:IsA("BillboardGui") and d.Name == "ESP_Distance" then
-                                    d:Destroy()
-                                end
-                            end
+                        elseif hrp then
+                            local existing = hrp:FindFirstChild("ESP_Distance")
+                            if existing then existing:Destroy() end
                         end
                     end
                 end
             end
-            updateRadar()
-            updateBoxESP()
-        end)
+        updateRadar()
+        updateBoxESP()
     end)
+end)
 
     Players.PlayerRemoving:Connect(function(plr)
-        if plr.Character then removeESP(plr.Character) end
-        local point = radarPoints[plr]
-        if point then point:Destroy() end
-        radarPoints[plr] = nil
-        local entry = boxCache[plr]
-        if entry then
-            if entry.box then pcall(function() entry.box:Destroy() end) end
-            if entry.hpBar then pcall(function() entry.hpBar:Destroy() end) end
-            if entry.antenna then pcall(function() entry.antenna:Destroy() end) end
-        end
-        boxCache[plr] = nil
-    end)
+    if plr.Character then removeESP(plr.Character) end
+    local point = radarPoints[plr]
+    if point then point:Destroy() end
+    radarPoints[plr] = nil
+    local entry = boxCache[plr]
+    if entry then
+        if entry.box then pcall(function() entry.box:Destroy() end) end
+        if entry.hpBar then pcall(function() entry.hpBar:Destroy() end) end
+        if entry.antenna then pcall(function() entry.antenna:Destroy() end) end
+    end
+    boxCache[plr] = nil
+end)
 end
 
 do
@@ -2360,9 +2358,9 @@ local function cleanupAll()
             cache = {}
         end
         local boxGuiObj = PlayerGui:FindFirstChild("shible_BoxESP")
-        if boxGuiObj then pcall(function() boxGuiObj:Destroy() end) end
-        gui:Destroy()
-        blur:Destroy()
+if boxGuiObj then pcall(function() boxGuiObj:Destroy() end) end
+gui:Destroy()
+blur:Destroy()
     end)
 end
 
